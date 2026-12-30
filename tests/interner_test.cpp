@@ -353,7 +353,7 @@ TEST_CASE("ConcurrentInterner gives one id per text with 8 threads", "[concurren
   ConcurrentInterner interner;
   std::vector<std::vector<Symbol>> thread_symbols(kThreads);
 
-  auto worker = [&](int thread_idx) {
+  const auto worker = [&](int thread_idx) {
     thread_symbols.at(thread_idx).reserve(kWords);
     for (int i = 0; i < kWords; ++i) {
       const std::string word = "word_" + std::to_string(i);
