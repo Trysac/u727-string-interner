@@ -9,4 +9,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Added string interner library with `Interner`, `StableRegistry`, `ConcurrentInterner`, stable views, collision detection, and serialization with a checksum.
 - Initial project structure from the factory utility template.

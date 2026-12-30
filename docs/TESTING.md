@@ -9,28 +9,29 @@ cmake -P scripts/check.cmake            # every gate, as CI and the factory run 
 
 ## Policy
 
-- Line coverage of the library (`include/` and `src/`, measured by llvm-cov) must stay
-  at or above 80 %; the gate fails below it.
-- Tests exercise the public API. They assert every observable effect: returned values, thrown
-  exceptions (`CHECK_THROWS_MATCHES`) and their messages.
-- Property tests draw inputs with Catch2 generators (`GENERATE(take(200, random(...)))`) and
-  state invariants such as idempotence or round trips; the test run fixes the random seed.
-- Each bug fix starts with a failing test that reproduces it.
-- Tests are deterministic: no network, no wall clock, no dependence on test order.
+Tests exercise the public API and assert observable results, including exceptions and their messages. The model check uses a fixed LCG seed, and the concurrency test uses a fixed workload, so the tests are deterministic and need no network. Only the hidden timing comparison reads a clock, and it asserts no time.
 
 ## Tiers
 
-- Local tier (every gate run, coverage measured here): unit and property tests, plus conformance
-  on small fixtures kept in the repository.
-- CI tier: conformance that needs an external tool or a download. Tag the test case with
-  `[conformance]` (`TEST_CASE("name", "[conformance]")`); the local run filters the tag out
-  (`~[conformance]`) unless `FABRICA_CI=1`, while the lint gate always compiles it. The CI
-  `conformance` job sets `FABRICA_CI=1` and runs the full suite. Tools are installed by the
-  optional `ci/conformance-setup.sh` (bash, CI only; verify every download against a pinned
-  SHA-256), and tests `SKIP()` cleanly when their tool is missing.
+All tests in the repository are local Catch2 tests. Catch2 tags select areas: `[interner]`, `[symbol]`, `[stable]`, `[serialization]`, `[concurrent]`, `[stats]`, `[model]`, `[readme]` and the hidden `[timing]`. There are no `[conformance]` tests and no CI-only tier in the repository.
 
 ## Layout
 
-Tests live in `tests/`, one `*_test.cpp` file per area, all linked into one Catch2 executable.
-Fixtures and golden files go in `tests/fixtures/` (never compiled); tests open them relative to
-the repository root, the working directory of the test run.
+Tests live in `tests/` and are linked into one Catch2 executable:
+
+- `tests/interner_test.cpp`
+  - `[interner]`: equal text returns the same symbol; `view` addresses remain stable after 100,000 insertions; `find` returns `std::optional<Symbol>` and never inserts; embedded zero bytes and empty text work; unknown symbols throw and moves preserve entries.
+  - `[symbol]`: `Symbol` is 4 bytes with equality, `SymbolHash`, `std::hash`, and default empty ID 0.
+  - `[stable]`: `stable_id("a")` is constexpr and equals `0xaf63dc4c8601ec8c`; `StableRegistry` throws `HashCollision` with both texts and `code() == "hash_collision"`; long colliding texts are truncated in the message; default hash, `find`, `view`, `stats`, zero-hash remapping, save/load, and move operations.
+  - `[stable][serialization]`: load rejects bad magic, unsupported version, entry count larger than the data, truncation, zero ID, empty text, excessive string length, and duplicate ID.
+  - `[serialization]`: `Interner` save/load preserves IDs; damaged data and malformed entries throw `InternerError` for truncation, bad magic, unsupported version, count larger than the data, zero ID, empty text, excessive string length, and duplicate ID.
+  - `[concurrent]`: eight threads intern the same 10,000 words and receive one ID per text; `find`, `stats`, save/load, and move operations.
+  - `[stats]`: `count`, `bytes`, `saved_bytes`, and the `max_bytes` limit, including rejection without insertion.
+- `tests/model_check_test.cpp`
+  - `[model]`: 100,000 deterministic LCG-driven operations compare `intern`, `find`, and `view` against a `std::unordered_map` model, then check `stats().count`.
+- `tests/load_test.cpp`: streams built byte by byte from the documented format; each flipped byte, each truncation, duplicate texts, wrong IDs, the hash function, `max_bytes` and long texts.
+- `tests/concurrent_view_test.cpp`: four threads read while one adds texts.
+- `tests/readme_example_test.cpp`: the README examples.
+- `tests/timing_test.cpp`: prints the time to compare names and symbols; run the test executable with `[timing]`.
+
+No fixtures directory is used by these tests.
